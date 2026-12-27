@@ -1,93 +1,64 @@
-# Лабораторная работа №5
+# Лабораторная работа №6
 
-**Тема:** подключение приложения к PostgreSQL, версионирование схемы миграциями и запуск PostgreSQL, мигратора и приложения через Docker Compose.
+**Тема:** Реализация слоя доступа к данным (паттерн Repository)  
+**Предметная область:** Личный финансовый трекер (`Node.js` + `pg` + `PostgreSQL 16`)
 
-Папка самодостаточная: открой её в VS Code или Finder. Для запуска проще всего дважды нажать `запустить лб 5.command`.
+Папка самодостаточна: опирается на схему и Docker Compose из ЛР №5 (`лб 5/` оставлена без изменений).
 
-## Что мы сделали
+## Что реализовано
 
-1. Перевели ER-модель личного финансового трекера в PostgreSQL-миграцию для пяти таблиц: `users`, `accounts`, `categories`, `financial_transactions`, `budgets`.
-2. Добавили пару версионируемых SQL-файлов: `.up.sql` создаёт схему, `.down.sql` откатывает её в обратном порядке.
-3. Настроили три сервиса в `docker-compose.yml`: `db` (PostgreSQL 16), `migrate` (golang-migrate), `app` (Node.js API из прошлой лабораторной, подключённый к БД).
-4. Настройки подключения вынесли в `.env`. Этот файл исключён из Git. В репозитории остаётся только `.env.example` без настоящего секрета.
-5. Приложение читает `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_MAX_CONNS`, создаёт ограниченный пул `pg` и повторяет попытки соединения при старте.
-6. `GET /health` проверяет PostgreSQL: при доступной БД отвечает `200` с `db: up`, при недоступной — `503` с `db: down`.
-7. Именованный том `pgdata` сохраняет данные при пересоздании контейнеров.
+1. **Доменные модели и ошибки (`src/domain/`)**:
+   - `errors.js` — класс `DomainError`, эталонные ошибки `ErrNotFound`, `ErrAlreadyExists`, `ErrConflict`, `ErrInvalidInput`, функции `wrapDomainError` и `isDomainError` (без зависимости от `pg` и HTTP).
+   - Модели `User`, `Account`, `Category`, `Transaction`, `Budget`.
+   - Денежные значения (`initialBalance`, `amount`, `limitAmount`) хранятся и передаются строками (`NUMERIC(14, 2)`), без использования `float`.
+   - `User.toJSON()` исключает `passwordHash` при сериализации в JSON.
+2. **Интерфейсы репозиториев (`src/repository/interfaces.js`)**:
+   - Абстрактные классы `UserRepository`, `AccountRepository`, `CategoryRepository`, `TransactionRepository`, `BudgetRepository` отделены от PostgreSQL-реализаций.
+   - Для всех сущностей описаны `create`, `getById`, `list`, `delete`, а также `update` (для счетов, категорий, операций и бюджетов) и `getByEmail` (для пользователей).
+3. **PostgreSQL-реализации (`src/repository/postgres/`)**:
+   - `db.js` — `mapPgError` (преобразование `SQLSTATE` `23505`, `23503`, `23514`, `22P02` в доменные ошибки), `normalizePagination` (`limit <= 100`, `offset >= 0`) и `withTx` (управление транзакцией `BEGIN` / `COMMIT` / `ROLLBACK`).
+   - Реализации для всех пяти таблиц: только параметризованные запросы (`$1, $2, ...`), явные списки столбцов вместо `SELECT *`, детерминированная сортировка в `list`, белый список полей сортировки в `PostgresTransactionRepository`, проверка `rowCount === 0` в `update` и `delete`.
+4. **Дополнительное задание — транзакционная бизнес-операция (`src/service/budget_service.js`)**:
+   - `BudgetService.createBudgetWithoutOverlap(budget)` в одной транзакции блокирует строку пользователя (`SELECT ... FOR UPDATE`), проверяет отсутствие пересекающихся бюджетов для той же категории/общего бюджета и вставляет запись либо выбрасывает `ErrConflict` с откатом транзакции.
+5. **Интеграционные и модульные тесты (`tests/`)**:
+   - `tests/unit.test.js` — проверка конфигурации, `/health`, маскирования `passwordHash`, `mapPgError`, `normalizePagination` и `BudgetService` с fake-репозиториями в памяти.
+   - `tests/repository.integration.test.js` — 8 интеграционных сценариев на реальной тестовой БД PostgreSQL (`finance_tracker_test`), включая защиту от SQL-инъекций, ограничения `CHECK`/`UNIQUE`/`RESTRICT`, постраничную выборку и конкурентную проверку `SELECT ... FOR UPDATE`.
 
-Схема БД остаётся в 3NF: счета, пользователи, категории, операции и бюджеты хранятся раздельно, связи сделаны внешними ключами. Для каждого внешнего ключа добавлен индекс.
+## Таблица соответствия ошибок
 
-## Как открыть и запустить
+| Ситуация | Признак в PostgreSQL / `pg` | Доменная ошибка | Будущий HTTP-статус |
+|---|---|---|---|
+| Запись не найдена | `rows.length === 0` или `rowCount === 0` | `ErrNotFound` | `404 Not Found` |
+| Дубликат уникального поля (`email`, `(user_id, name)`) | `SQLSTATE 23505` (`unique_violation`) | `ErrAlreadyExists` | `409 Conflict` |
+| Нарушение внешнего ключа (`ON DELETE RESTRICT` на категорию с операциями) или пересечение периодов бюджета | `SQLSTATE 23503` (`foreign_key_violation`) или проверка в транзакции | `ErrConflict` | `409 Conflict` |
+| Нарушение `CHECK` (`amount <= 0`, `currency`, `period_end < period_start`) или некорректный ID (`'abc'` для `BIGINT`) | `SQLSTATE 23514`, `22P02`, `22003`, `23502` | `ErrInvalidInput` | `400 Bad Request` |
+| Прочие ошибки БД (сеть, таймаут) | Любой другой код / ошибка | Обычная `Error` с `{ cause }` | `500 Internal Server Error` |
 
-1. Открой папку `лб 5` в Finder.
-2. Дважды нажми `запустить лб 5.command`. При первом запуске Docker может скачать образы и это займёт несколько минут.
-3. Откроется браузер с `http://127.0.0.1:8080/health`. Нормальный ответ: `200 OK` и `{"status":"ok","db":"up",...}`.
+## Запуск и проверка
 
-Или открой Терминал в папке `лб 5` и выполни:
-
-```bash
-docker compose up --build -d
-docker compose ps -a
-docker compose logs migrate
-curl -i http://127.0.0.1:8080/health
-```
-
-Ожидается: `db` — `healthy`; `migrate` — `Exited (0)`; `app` — `healthy`. Мигратор может написать `no change`, если версия уже применена — это штатно.
-
-## Что показывать преподавателю
-
-1. Открой `migrations/000001_init_schema.up.sql` и `.down.sql`: там схема, ограничения и обратный порядок удаления таблиц.
-2. Покажи `docker-compose.yml`: сервисы `db`, `migrate`, `app`; проверку готовности БД; условие запуска приложения после успешной миграции; том `pgdata`.
-3. Покажи `.env.example`; поясни, что настоящий `.env` локальный и не отправляется в Git.
-4. Выполни `docker compose ps -a`. Покажи состояние трёх сервисов.
-5. Покажи применение миграции и таблицы:
+Из папки `Л:р № 6`:
 
 ```bash
-docker compose logs migrate
-docker compose exec db psql -U finance_app -d finance_tracker -c "\\dt"
-docker compose exec db psql -U finance_app -d finance_tracker -c "SELECT version, dirty FROM schema_migrations;"
+./scripts/verify_lab6.sh
 ```
 
-Ожидается версия `1`, `dirty = f` и таблицы приложения плюс `schema_migrations`.
+Скрипт:
+1. Выполнит статическую проверку синтаксиса (`npm run check`) и проверит отсутствие `SELECT *` в `src/`.
+2. Запустит модульные тесты (`npm test`).
+3. Поднимет `db`, `migrate`, `app` через `docker compose up --build -d` и проверит `/health`.
+4. Создаст изолированную тестовую БД `finance_tracker_test` и применит к ней миграции из `migrations/`.
+5. Запустит интеграционные тесты (`npm run test:integration`) против `finance_tracker_test`.
+6. Сохранит полный протокол в `output/lab6-verification.log`.
 
-6. Открой `http://127.0.0.1:8080/health` — ответ `200`, `db: up`.
-7. В отдельном окне выполни `docker compose stop db`, обнови страницу `/health` и покажи `503`, `db: down`. Затем запусти `docker compose start db` и дождись возвращения `200`.
-8. Покажи `output/lab5-verification.log` и PDF с ответами/ходом лабораторной.
+Также можно запустить двойным щелчком `запустить лб 6.command` в Finder.
 
-Автоматические проверки задания, включая сохранение записи, откат и повторное применение миграции, запускаются командой:
+## Структура файлов
 
-```bash
-./scripts/verify_lab5.sh
-```
-
-## Важные команды
-
-```bash
-# Только остановить контейнеры; данные тома сохраняются
-docker compose down
-
-# Запустить контейнеры снова
-docker compose up -d
-
-# Логи всех сервисов
-docker compose logs --tail 50
-
-# Удалить также БД и все данные (полный сброс; осторожно)
-docker compose down -v
-```
-
-`down -v` удаляет том `pgdata` вместе с данными. Для обычной остановки проекта используй `docker compose down` без `-v`.
-
-## Структура
-
-- `migrations/` — SQL вверх и вниз;
-- `src/` — конфигурация, пул БД, HTTP API;
-- `docker-compose.yml` — описание трёх сервисов;
-- `Dockerfile` — сборка приложения;
-- `.env.example` — шаблон переменных;
-- `.env` — локальный пароль, исключён из Git;
-- `erd-lab1.svg` — ER-диаграмма из первой лабораторной;
-- `output/pdf/lab5_report_and_questions.pdf` — памятка, краткий отчёт и ответы на восемь контрольных вопросов.
-
-## Важное уточнение
-
-В ЛР5 приложение реально подключено к PostgreSQL и проверяет соединение, но REST-функции доходов, расходов и входа пока не реализованы. Это лабораторная по подключению БД, миграциям и запуску сервисов.
+- `src/domain/` — доменные модели (`user.js`, `account.js`, `category.js`, `transaction.js`, `budget.js`) и ошибки (`errors.js`).
+- `src/repository/interfaces.js` — абстрактные интерфейсы репозиториев.
+- `src/repository/postgres/` — `db.js`, `user_repo.js`, `account_repo.js`, `category_repo.js`, `transaction_repo.js`, `budget_repo.js`.
+- `src/service/budget_service.js` — транзакционный сервис создания бюджета без пересечения периодов.
+- `src/server.js`, `src/app.js`, `src/database.js`, `src/config.js` — инициализация пула, репозиториев, сервисов и HTTP `/health`.
+- `tests/unit.test.js`, `tests/repository.integration.test.js` — модульные и интеграционные тесты.
+- `CONTROL_QUESTIONS.md` — ответы на 7 контрольных вопросов.
+- `output/pdf/lab6_report_and_questions.pdf` — памятка, краткий отчёт, инструкция запуска и ответы на контрольные вопросы (в формате ЛР №5).

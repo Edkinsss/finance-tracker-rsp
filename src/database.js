@@ -16,8 +16,6 @@ export function createPool(config) {
     maxLifetimeSeconds: 1800,
     application_name: 'finance-tracker-api',
   });
-  // pg emits idle-client errors on the pool itself; handle them so a DB
-  // restart does not crash the HTTP process before /health can return 503.
   pool.on('error', (error) => {
     console.warn(`[DATABASE] idle connection error (${error.code ?? 'connection error'})`);
   });

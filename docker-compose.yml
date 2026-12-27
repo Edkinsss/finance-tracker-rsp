@@ -1,3 +1,5 @@
+name: finance-tracker-lab6
+
 services:
   db:
     image: postgres:16-alpine
@@ -18,10 +20,10 @@ services:
       start_period: 10s
 
   migrate:
-    image: migrate/migrate:v4.18.1
+    build:
+      context: .
+      dockerfile: Dockerfile.migrate
     restart: "no"
-    volumes:
-      - ./migrations:/migrations:ro
     command:
       - "-path=/migrations"
       - "-database=postgres://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}?sslmode=disable"

@@ -1,13 +1,17 @@
 import { createServer } from 'node:http';
 
-export function createApp(config, pool, logger = console.log) {
-  return createServer(async (request, response) => {
+const HEALTH_PATHS = new Set(['/health', '/api/v1/health']);
+
+export function createApp(config, pool, deps = {}, logger = console.log) {
+  const { repositories = null, services = null } = deps;
+
+  const server = createServer(async (request, response) => {
     const path = new URL(request.url, 'http://localhost').pathname;
     const timestamp = new Date().toISOString();
     let status;
     let body;
 
-    if (path !== '/health') {
+    if (!HEALTH_PATHS.has(path)) {
       status = 404;
       body = { code: 'NOT_FOUND', message: 'Resource not found', timestamp };
     } else if (!['GET', 'HEAD'].includes(request.method)) {
@@ -35,4 +39,7 @@ export function createApp(config, pool, logger = console.log) {
     response.end(request.method === 'HEAD' ? undefined : json);
     logger(JSON.stringify({ event: 'request', method: request.method, path, status }));
   });
+
+  server.locals = { config, repositories, services };
+  return server;
 }
