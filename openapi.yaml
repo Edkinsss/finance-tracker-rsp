@@ -1,0 +1,995 @@
+openapi: 3.0.3
+info:
+  title: Personal Finance Tracker API
+  description: REST API личного финансового трекера доходов и расходов.
+  version: 1.0.0
+  license:
+    name: Educational project
+    url: https://opensource.org/license/mit
+servers:
+  - url: http://127.0.0.1:8080/api/v1
+    description: Локальный сервер разработки
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: System
+    description: Работоспособность HTTP-сервера
+  - name: Auth
+    description: Регистрация и вход пользователей
+  - name: Accounts
+    description: Счета пользователя
+  - name: Categories
+    description: Категории доходов и расходов
+  - name: Transactions
+    description: Финансовые операции
+  - name: Budgets
+    description: Бюджеты пользователя
+  - name: Reports
+    description: Агрегированные отчёты
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Проверить работоспособность сервера
+      description: Liveness-проверка процесса; не проверяет подключение к MySQL.
+      operationId: getHealth
+      security: []
+      responses:
+        '200':
+          description: HTTP-сервер работает
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Регистрация пользователя
+      operationId: registerUser
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Email уже зарегистрирован
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Вход и получение JWT-токена
+      operationId: loginUser
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Успешный вход
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /accounts:
+    get:
+      tags: [Accounts]
+      summary: Получить счета текущего пользователя
+      operationId: listAccounts
+      responses:
+        '200':
+          description: Список счетов
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AccountResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Accounts]
+      summary: Создать счёт
+      operationId: createAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAccountRequest'
+      responses:
+        '201':
+          description: Счёт создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Счёт с таким названием уже существует
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /accounts/{accountId}:
+    parameters:
+      - $ref: '#/components/parameters/AccountId'
+    get:
+      tags: [Accounts]
+      summary: Получить один счёт
+      operationId: getAccount
+      responses:
+        '200':
+          description: Данные счёта
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Accounts]
+      summary: Полностью заменить счёт
+      operationId: replaceAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceAccountRequest'
+      responses:
+        '200':
+          description: Счёт полностью заменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Accounts]
+      summary: Частично изменить счёт
+      operationId: updateAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAccountRequest'
+      responses:
+        '200':
+          description: Счёт обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Accounts]
+      summary: Удалить счёт
+      operationId: deleteAccount
+      responses:
+        '204':
+          description: Счёт удалён
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /categories:
+    get:
+      tags: [Categories]
+      summary: Получить категории
+      operationId: listCategories
+      parameters:
+        - $ref: '#/components/parameters/CategoryTypeQuery'
+      responses:
+        '200':
+          description: Список категорий
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CategoryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Categories]
+      summary: Создать категорию
+      operationId: createCategory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCategoryRequest'
+      responses:
+        '201':
+          description: Категория создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /categories/{categoryId}:
+    parameters:
+      - $ref: '#/components/parameters/CategoryId'
+    patch:
+      tags: [Categories]
+      summary: Изменить или архивировать категорию
+      operationId: updateCategory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCategoryRequest'
+      responses:
+        '200':
+          description: Категория обновлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Categories]
+      summary: Удалить категорию
+      operationId: deleteCategory
+      responses:
+        '204':
+          description: Категория удалена
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /transactions:
+    get:
+      tags: [Transactions]
+      summary: Получить операции с фильтрами
+      operationId: listTransactions
+      parameters:
+        - $ref: '#/components/parameters/AccountIdQuery'
+        - $ref: '#/components/parameters/CategoryIdQuery'
+        - $ref: '#/components/parameters/TransactionTypeQuery'
+        - $ref: '#/components/parameters/DateFromQuery'
+        - $ref: '#/components/parameters/DateToQuery'
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+      responses:
+        '200':
+          description: Страница финансовых операций
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransactionPageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Transactions]
+      summary: Добавить доход или расход
+      operationId: createTransaction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTransactionRequest'
+      responses:
+        '201':
+          description: Операция создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransactionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /transactions/{transactionId}:
+    parameters:
+      - $ref: '#/components/parameters/TransactionId'
+    get:
+      tags: [Transactions]
+      summary: Получить одну операцию
+      operationId: getTransaction
+      responses:
+        '200':
+          description: Данные операции
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransactionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Transactions]
+      summary: Изменить операцию
+      operationId: updateTransaction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTransactionRequest'
+      responses:
+        '200':
+          description: Операция обновлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransactionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Transactions]
+      summary: Удалить операцию
+      operationId: deleteTransaction
+      responses:
+        '204':
+          description: Операция удалена
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /budgets:
+    get:
+      tags: [Budgets]
+      summary: Получить бюджеты пользователя
+      operationId: listBudgets
+      parameters:
+        - $ref: '#/components/parameters/DateFromQuery'
+        - $ref: '#/components/parameters/DateToQuery'
+      responses:
+        '200':
+          description: Список бюджетов
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BudgetResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Budgets]
+      summary: Создать бюджет
+      operationId: createBudget
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBudgetRequest'
+      responses:
+        '201':
+          description: Бюджет создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BudgetResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /reports/summary:
+    get:
+      tags: [Reports]
+      summary: Получить сводку доходов и расходов
+      operationId: getSummaryReport
+      parameters:
+        - $ref: '#/components/parameters/DateFromQuery'
+        - $ref: '#/components/parameters/DateToQuery'
+        - $ref: '#/components/parameters/AccountIdQuery'
+      responses:
+        '200':
+          description: Финансовая сводка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SummaryReportResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      description: Идентификатор счёта
+      schema:
+        type: integer
+        format: int64
+        example: 12
+    CategoryId:
+      name: categoryId
+      in: path
+      required: true
+      description: Идентификатор категории
+      schema:
+        type: integer
+        format: int64
+        example: 4
+    TransactionId:
+      name: transactionId
+      in: path
+      required: true
+      description: Идентификатор операции
+      schema:
+        type: integer
+        format: int64
+        example: 105
+    AccountIdQuery:
+      name: accountId
+      in: query
+      required: false
+      description: Фильтр по счёту
+      schema:
+        type: integer
+        format: int64
+    CategoryIdQuery:
+      name: categoryId
+      in: query
+      required: false
+      description: Фильтр по категории
+      schema:
+        type: integer
+        format: int64
+    CategoryTypeQuery:
+      name: type
+      in: query
+      required: false
+      description: Фильтр категории по типу
+      schema:
+        $ref: '#/components/schemas/TransactionType'
+    TransactionTypeQuery:
+      name: type
+      in: query
+      required: false
+      description: Фильтр операции по типу
+      schema:
+        $ref: '#/components/schemas/TransactionType'
+    DateFromQuery:
+      name: dateFrom
+      in: query
+      required: false
+      description: Начало периода включительно
+      schema:
+        type: string
+        format: date
+        example: '2026-10-01'
+    DateToQuery:
+      name: dateTo
+      in: query
+      required: false
+      description: Конец периода включительно
+      schema:
+        type: string
+        format: date
+        example: '2026-10-31'
+    PageQuery:
+      name: page
+      in: query
+      required: false
+      description: Номер страницы, начиная с 1
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    LimitQuery:
+      name: limit
+      in: query
+      required: false
+      description: Количество записей на странице
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+  responses:
+    BadRequest:
+      description: Ошибка валидации входных данных
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Отсутствует или недействителен токен
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Недостаточно прав
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Конфликт состояния ресурса
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status, service, version, environment, timestamp, uptimeSeconds]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        service:
+          type: string
+          example: finance-tracker-api
+        version:
+          type: string
+          example: 1.0.0
+        environment:
+          type: string
+          example: production
+        timestamp:
+          type: string
+          format: date-time
+        uptimeSeconds:
+          type: integer
+          minimum: 0
+    TransactionType:
+      type: string
+      enum: [INCOME, EXPENSE]
+      example: EXPENSE
+    RegisterRequest:
+      type: object
+      required: [email, password, displayName]
+      properties:
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        password:
+          type: string
+          format: password
+          minLength: 8
+          example: StrongPassword123
+        displayName:
+          type: string
+          minLength: 2
+          maxLength: 100
+          example: Иван Петров
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        password:
+          type: string
+          format: password
+          example: StrongPassword123
+    AuthResponse:
+      type: object
+      required: [user, accessToken]
+      properties:
+        user:
+          $ref: '#/components/schemas/UserResponse'
+        accessToken:
+          type: string
+          example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+    UserResponse:
+      type: object
+      required: [id, email, displayName, role]
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        displayName:
+          type: string
+          example: Иван Петров
+        role:
+          type: string
+          enum: [USER, ADMIN]
+          example: USER
+    CreateAccountRequest:
+      type: object
+      required: [name, currency]
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          example: Основная карта
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          example: RUB
+        initialBalance:
+          type: number
+          format: double
+          minimum: 0
+          default: 0
+          example: 25000.00
+    ReplaceAccountRequest:
+      type: object
+      required: [name, currency, initialBalance]
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          example: Зарплатная карта
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          example: RUB
+        initialBalance:
+          type: number
+          format: double
+          minimum: 0
+          example: 25000.00
+    UpdateAccountRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          example: Зарплатная карта
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          example: RUB
+    AccountResponse:
+      type: object
+      required: [id, name, currency, initialBalance, currentBalance, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 12
+        name:
+          type: string
+          example: Основная карта
+        currency:
+          type: string
+          example: RUB
+        initialBalance:
+          type: number
+          format: double
+          example: 25000.00
+        currentBalance:
+          type: number
+          format: double
+          example: 18750.50
+        createdAt:
+          type: string
+          format: date-time
+    CreateCategoryRequest:
+      type: object
+      required: [name, type]
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          example: Продукты
+        type:
+          $ref: '#/components/schemas/TransactionType'
+    UpdateCategoryRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          example: Продукты и супермаркеты
+        isArchived:
+          type: boolean
+          example: false
+    CategoryResponse:
+      type: object
+      required: [id, name, type, isArchived]
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 4
+        name:
+          type: string
+          example: Продукты
+        type:
+          $ref: '#/components/schemas/TransactionType'
+        isArchived:
+          type: boolean
+          example: false
+    CreateTransactionRequest:
+      type: object
+      required: [accountId, categoryId, amount, type, occurredAt]
+      properties:
+        accountId:
+          type: integer
+          format: int64
+          example: 12
+        categoryId:
+          type: integer
+          format: int64
+          example: 4
+        amount:
+          type: number
+          format: double
+          minimum: 0
+          exclusiveMinimum: true
+          example: 1499.90
+        type:
+          $ref: '#/components/schemas/TransactionType'
+        occurredAt:
+          type: string
+          format: date-time
+          example: '2026-10-08T18:30:00+03:00'
+        description:
+          type: string
+          maxLength: 500
+          example: Покупка продуктов
+    UpdateTransactionRequest:
+      type: object
+      minProperties: 1
+      properties:
+        categoryId:
+          type: integer
+          format: int64
+          example: 4
+        amount:
+          type: number
+          format: double
+          minimum: 0
+          exclusiveMinimum: true
+          example: 1599.90
+        type:
+          $ref: '#/components/schemas/TransactionType'
+        occurredAt:
+          type: string
+          format: date-time
+        description:
+          type: string
+          maxLength: 500
+    TransactionResponse:
+      type: object
+      required: [id, accountId, categoryId, amount, type, occurredAt, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 105
+        accountId:
+          type: integer
+          format: int64
+          example: 12
+        categoryId:
+          type: integer
+          format: int64
+          example: 4
+        amount:
+          type: number
+          format: double
+          example: 1499.90
+        type:
+          $ref: '#/components/schemas/TransactionType'
+        occurredAt:
+          type: string
+          format: date-time
+        description:
+          type: string
+          nullable: true
+          example: Покупка продуктов
+        createdAt:
+          type: string
+          format: date-time
+    TransactionPageResponse:
+      type: object
+      required: [items, page, limit, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TransactionResponse'
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 20
+        total:
+          type: integer
+          example: 56
+    CreateBudgetRequest:
+      type: object
+      required: [limitAmount, periodStart, periodEnd]
+      properties:
+        categoryId:
+          type: integer
+          format: int64
+          nullable: true
+          description: Если не задан, бюджет общий
+          example: 4
+        limitAmount:
+          type: number
+          format: double
+          minimum: 0
+          exclusiveMinimum: true
+          example: 30000.00
+        periodStart:
+          type: string
+          format: date
+          example: '2026-10-01'
+        periodEnd:
+          type: string
+          format: date
+          example: '2026-10-31'
+    BudgetResponse:
+      type: object
+      required: [id, limitAmount, periodStart, periodEnd]
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 8
+        categoryId:
+          type: integer
+          format: int64
+          nullable: true
+          example: 4
+        limitAmount:
+          type: number
+          format: double
+          example: 30000.00
+        spentAmount:
+          type: number
+          format: double
+          example: 12450.75
+        periodStart:
+          type: string
+          format: date
+        periodEnd:
+          type: string
+          format: date
+    SummaryReportResponse:
+      type: object
+      required: [dateFrom, dateTo, income, expense, balance]
+      properties:
+        dateFrom:
+          type: string
+          format: date
+        dateTo:
+          type: string
+          format: date
+        income:
+          type: number
+          format: double
+          example: 85000.00
+        expense:
+          type: number
+          format: double
+          example: 42350.50
+        balance:
+          type: number
+          format: double
+          example: 42649.50
+        byCategory:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategorySummary'
+    CategorySummary:
+      type: object
+      required: [categoryId, categoryName, type, amount]
+      properties:
+        categoryId:
+          type: integer
+          format: int64
+        categoryName:
+          type: string
+        type:
+          $ref: '#/components/schemas/TransactionType'
+        amount:
+          type: number
+          format: double
+    ErrorResponse:
+      type: object
+      required: [code, message, timestamp]
+      properties:
+        code:
+          type: string
+          example: INVALID_INPUT
+        message:
+          type: string
+          example: Поле amount должно быть больше нуля
+        timestamp:
+          type: string
+          format: date-time
