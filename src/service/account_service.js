@@ -1,7 +1,8 @@
 import { Account } from '../domain/account.js';
+import { assertOwnerOrAdmin } from './ownership.js';
 
 /**
- * Сервис управления счетами.
+ * Сервис управления счетами с проверкой владения (Ownership).
  */
 export class AccountService {
   /**
@@ -13,11 +14,13 @@ export class AccountService {
     this.usersRepo = usersRepo;
   }
 
-  async create({ userId, name, currency, initialBalance = 0 }) {
-    await this.usersRepo.getById(userId);
+  async create({ userId, name, currency, initialBalance = 0 }, actor) {
+    const ownerId = userId ?? actor.userId;
+    assertOwnerOrAdmin(ownerId, actor, 'account');
+    await this.usersRepo.getById(ownerId);
     return this.accountsRepo.create(
       new Account({
-        userId,
+        userId: ownerId,
         name,
         currency,
         initialBalance: Number(initialBalance).toFixed(2),
@@ -25,7 +28,9 @@ export class AccountService {
     );
   }
 
-  async replace(id, { name, currency, initialBalance }) {
+  async replace(id, { name, currency, initialBalance }, actor) {
+    const existing = await this.accountsRepo.getById(id);
+    assertOwnerOrAdmin(existing.userId, actor, 'account');
     return this.accountsRepo.update(
       new Account({
         id,
@@ -36,15 +41,22 @@ export class AccountService {
     );
   }
 
-  async getById(id) {
-    return this.accountsRepo.getById(id);
+  async getById(id, actor) {
+    const account = await this.accountsRepo.getById(id);
+    assertOwnerOrAdmin(account.userId, actor, 'account');
+    return account;
   }
 
-  async list(options) {
-    return this.accountsRepo.list(options);
+  async list(options, actor) {
+    if (actor.role === 'ADMIN') {
+      return this.accountsRepo.list(options);
+    }
+    return this.accountsRepo.listByUser(actor.userId, options);
   }
 
-  async delete(id) {
+  async delete(id, actor) {
+    const existing = await this.accountsRepo.getById(id);
+    assertOwnerOrAdmin(existing.userId, actor, 'account');
     return this.accountsRepo.delete(id);
   }
 }

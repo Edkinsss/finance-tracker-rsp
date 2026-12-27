@@ -1,8 +1,10 @@
 import {
   ErrAlreadyExists,
   ErrConflict,
+  ErrForbidden,
   ErrInvalidInput,
   ErrNotFound,
+  ErrUnauthorized,
   isDomainError,
 } from '../domain/errors.js';
 import { HttpError } from './errors.js';
@@ -58,6 +60,14 @@ export function handleError(error, request, response, ctx, logger = console) {
     code = error.code;
     message = error.message;
     details = error.details ?? [];
+  } else if (isDomainError(error, ErrUnauthorized)) {
+    status = 401;
+    code = 'UNAUTHORIZED';
+    message = error.message;
+  } else if (isDomainError(error, ErrForbidden)) {
+    status = 403;
+    code = 'FORBIDDEN';
+    message = error.message;
   } else if (isDomainError(error, ErrInvalidInput)) {
     status = 400;
     code = 'INVALID_INPUT';

@@ -1,36 +1,35 @@
 import { Budget } from '../domain/budget.js';
 import { ErrConflict, ErrInvalidInput, wrapDomainError } from '../domain/errors.js';
 import { createPostgresRepositories, withTx } from '../repository/postgres/index.js';
+import { assertOwnerOrAdmin } from './ownership.js';
 
 /**
- * Сервис управления бюджетами.
+ * Сервис управления бюджетами с проверкой владения и транзакционным контролем пересечений.
  */
 export class BudgetService {
-  /**
-   * @param {object} deps
-   * @param {(fn: (tx: unknown) => Promise<unknown>) => Promise<unknown>} deps.runInTransaction
-   * @param {(tx: unknown) => { users: import('../repository/interfaces.js').UserRepository, categories: import('../repository/interfaces.js').CategoryRepository, budgets: import('../repository/interfaces.js').BudgetRepository }} deps.createRepositories
-   * @param {import('../repository/interfaces.js').BudgetRepository} [deps.budgetsRepo]
-   */
   constructor({ runInTransaction, createRepositories, budgetsRepo = null }) {
     this.runInTransaction = runInTransaction;
     this.createRepositories = createRepositories;
     this.budgetsRepo = budgetsRepo;
   }
 
-  async create({ userId, categoryId = null, limitAmount, periodStart, periodEnd }) {
+  async create({ userId, categoryId = null, limitAmount, periodStart, periodEnd }, actor) {
+    const ownerId = userId ?? actor.userId;
+    assertOwnerOrAdmin(ownerId, actor, 'budget');
+
     return this.createBudgetWithoutOverlap(
       new Budget({
-        userId,
+        userId: ownerId,
         categoryId,
         limitAmount: Number(limitAmount).toFixed(2),
         periodStart,
         periodEnd,
       }),
+      actor,
     );
   }
 
-  async createBudgetWithoutOverlap(budget) {
+  async createBudgetWithoutOverlap(budget, actor = null) {
     if (budget.periodEnd < budget.periodStart) {
       throw wrapDomainError(ErrInvalidInput, 'periodEnd cannot precede periodStart');
     }
@@ -39,7 +38,10 @@ export class BudgetService {
       const { users, categories, budgets } = this.createRepositories(tx);
       await users.lockByIdForUpdate(budget.userId);
       if (budget.categoryId !== null && categories) {
-        await categories.getById(budget.categoryId);
+        const category = await categories.getById(budget.categoryId);
+        if (actor && category.userId !== null) {
+          assertOwnerOrAdmin(category.userId, actor, 'category');
+        }
       }
 
       const overlaps = await budgets.hasOverlappingPeriod(
@@ -56,7 +58,9 @@ export class BudgetService {
     });
   }
 
-  async replace(id, { categoryId = null, limitAmount, periodStart, periodEnd }) {
+  async replace(id, { categoryId = null, limitAmount, periodStart, periodEnd }, actor) {
+    const existing = await this.budgetsRepo.getById(id);
+    assertOwnerOrAdmin(existing.userId, actor, 'budget');
     if (periodEnd < periodStart) {
       throw wrapDomainError(ErrInvalidInput, 'periodEnd cannot precede periodStart');
     }
@@ -71,15 +75,22 @@ export class BudgetService {
     );
   }
 
-  async getById(id) {
-    return this.budgetsRepo.getById(id);
+  async getById(id, actor) {
+    const budget = await this.budgetsRepo.getById(id);
+    assertOwnerOrAdmin(budget.userId, actor, 'budget');
+    return budget;
   }
 
-  async list(options) {
-    return this.budgetsRepo.list(options);
+  async list(options, actor) {
+    if (actor.role === 'ADMIN') {
+      return this.budgetsRepo.list(options);
+    }
+    return this.budgetsRepo.listByUser(actor.userId, options);
   }
 
-  async delete(id) {
+  async delete(id, actor) {
+    const existing = await this.budgetsRepo.getById(id);
+    assertOwnerOrAdmin(existing.userId, actor, 'budget');
     return this.budgetsRepo.delete(id);
   }
 }

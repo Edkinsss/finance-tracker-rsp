@@ -1,11 +1,15 @@
+import { authenticate, requireRole } from './auth_middleware.js';
 import { HttpError } from './errors.js';
 import { sendJson } from './error_handler.js';
 import {
   CreateAccountDto,
   CreateBudgetDto,
   CreateCategoryDto,
+  CreateSystemCategoryDto,
   CreateTransactionDto,
   CreateUserDto,
+  LoginDto,
+  RegisterDto,
   ReplaceAccountDto,
   ReplaceBudgetDto,
   ReplaceCategoryDto,
@@ -19,13 +23,10 @@ import {
 const TRANSACTION_SORT_FIELDS = ['occurred_at', 'created_at', 'amount'];
 
 /**
- * Создаёт маршрутизатор HTTP-обработчиков.
- * Контроллеры не формируют ответы об ошибках вручную — они только выбрасывают исключения,
- * которые перехватывает централизованный обработчик ошибок.
- *
- * @param {{ pool: { query: Function }, services: ReturnType<import('../service/index.js').createServices> }} deps
+ * Маршрутизатор HTTP-обработчиков с JWT-аутентификацией и RBAC.
+ * Публичные маршруты: /health, /api/v1/health, /api/v1/auth/register, /api/v1/auth/login.
  */
-export function createRouter({ pool, services }) {
+export function createRouter({ pool, services, jwtProvider }) {
   function requireMethod(request, response, allowed) {
     if (!allowed.includes(request.method)) {
       response.setHeader('Allow', allowed.join(', '));
@@ -33,9 +34,10 @@ export function createRouter({ pool, services }) {
     }
   }
 
-  return async function routeRequest(request, response, url) {
+  return async function routeRequest(request, response, url, ctx) {
     const path = url.pathname;
 
+    // === Публичный health-check ===
     if (path === '/health' || path === '/api/v1/health') {
       requireMethod(request, response, ['GET', 'HEAD']);
       const timestamp = new Date().toISOString();
@@ -59,9 +61,41 @@ export function createRouter({ pool, services }) {
       }
     }
 
+    // === Публичная аутентификация ===
+    if (path === '/api/v1/auth/register') {
+      requireMethod(request, response, ['POST']);
+      const dto = validateDto(RegisterDto, await parseJsonBody(request));
+      const user = await services.auth.register(dto);
+      sendJson(response, 201, user);
+      return 201;
+    }
+
+    if (path === '/api/v1/auth/login') {
+      requireMethod(request, response, ['POST']);
+      const dto = validateDto(LoginDto, await parseJsonBody(request));
+      const authResult = await services.auth.login(dto);
+      sendJson(response, 200, authResult);
+      return 200;
+    }
+
+    // === Все остальные маршруты требуют валидного Bearer JWT ===
+    const actor = authenticate(request, jwtProvider);
+    ctx.actor = actor;
+
+    // === Администрирование системных категорий (только ADMIN) ===
+    if (path === '/api/v1/admin/categories') {
+      requireMethod(request, response, ['POST']);
+      requireRole(actor, 'ADMIN');
+      const dto = validateDto(CreateSystemCategoryDto, await parseJsonBody(request));
+      const created = await services.categories.createSystem(dto);
+      sendJson(response, 201, created);
+      return 201;
+    }
+
     // === /api/v1/users ===
     if (path === '/api/v1/users') {
       requireMethod(request, response, ['GET', 'POST']);
+      requireRole(actor, 'ADMIN');
       if (request.method === 'GET') {
         const query = validatePaginationQuery(url.searchParams);
         const items = await services.users.list(query);
@@ -79,10 +113,11 @@ export function createRouter({ pool, services }) {
       requireMethod(request, response, ['GET', 'DELETE']);
       const id = validateIdParam(decodeURIComponent(userMatch[1]), 'id');
       if (request.method === 'GET') {
-        const user = await services.users.getById(id);
+        const user = await services.users.getById(id, actor);
         sendJson(response, 200, user);
         return 200;
       }
+      requireRole(actor, 'ADMIN');
       await services.users.delete(id);
       sendJson(response, 204, null);
       return 204;
@@ -93,12 +128,12 @@ export function createRouter({ pool, services }) {
       requireMethod(request, response, ['GET', 'POST']);
       if (request.method === 'GET') {
         const query = validatePaginationQuery(url.searchParams);
-        const items = await services.accounts.list(query);
+        const items = await services.accounts.list(query, actor);
         sendJson(response, 200, items);
         return 200;
       }
       const dto = validateDto(CreateAccountDto, await parseJsonBody(request));
-      const created = await services.accounts.create(dto);
+      const created = await services.accounts.create(dto, actor);
       sendJson(response, 201, created);
       return 201;
     }
@@ -108,17 +143,17 @@ export function createRouter({ pool, services }) {
       requireMethod(request, response, ['GET', 'PUT', 'DELETE']);
       const id = validateIdParam(decodeURIComponent(accountMatch[1]), 'id');
       if (request.method === 'GET') {
-        const account = await services.accounts.getById(id);
+        const account = await services.accounts.getById(id, actor);
         sendJson(response, 200, account);
         return 200;
       }
       if (request.method === 'PUT') {
         const dto = validateDto(ReplaceAccountDto, await parseJsonBody(request));
-        const updated = await services.accounts.replace(id, dto);
+        const updated = await services.accounts.replace(id, dto, actor);
         sendJson(response, 200, updated);
         return 200;
       }
-      await services.accounts.delete(id);
+      await services.accounts.delete(id, actor);
       sendJson(response, 204, null);
       return 204;
     }
@@ -128,12 +163,12 @@ export function createRouter({ pool, services }) {
       requireMethod(request, response, ['GET', 'POST']);
       if (request.method === 'GET') {
         const query = validatePaginationQuery(url.searchParams);
-        const items = await services.categories.list(query);
+        const items = await services.categories.list(query, actor);
         sendJson(response, 200, items);
         return 200;
       }
       const dto = validateDto(CreateCategoryDto, await parseJsonBody(request));
-      const created = await services.categories.create(dto);
+      const created = await services.categories.create(dto, actor);
       sendJson(response, 201, created);
       return 201;
     }
@@ -143,17 +178,17 @@ export function createRouter({ pool, services }) {
       requireMethod(request, response, ['GET', 'PUT', 'DELETE']);
       const id = validateIdParam(decodeURIComponent(categoryMatch[1]), 'id');
       if (request.method === 'GET') {
-        const category = await services.categories.getById(id);
+        const category = await services.categories.getById(id, actor);
         sendJson(response, 200, category);
         return 200;
       }
       if (request.method === 'PUT') {
         const dto = validateDto(ReplaceCategoryDto, await parseJsonBody(request));
-        const updated = await services.categories.replace(id, dto);
+        const updated = await services.categories.replace(id, dto, actor);
         sendJson(response, 200, updated);
         return 200;
       }
-      await services.categories.delete(id);
+      await services.categories.delete(id, actor);
       sendJson(response, 204, null);
       return 204;
     }
@@ -165,12 +200,12 @@ export function createRouter({ pool, services }) {
         const query = validatePaginationQuery(url.searchParams, {
           allowedSortBy: TRANSACTION_SORT_FIELDS,
         });
-        const items = await services.transactions.list(query);
+        const items = await services.transactions.list(query, actor);
         sendJson(response, 200, items);
         return 200;
       }
       const dto = validateDto(CreateTransactionDto, await parseJsonBody(request));
-      const created = await services.transactions.create(dto);
+      const created = await services.transactions.create(dto, actor);
       sendJson(response, 201, created);
       return 201;
     }
@@ -180,17 +215,17 @@ export function createRouter({ pool, services }) {
       requireMethod(request, response, ['GET', 'PUT', 'DELETE']);
       const id = validateIdParam(decodeURIComponent(txMatch[1]), 'id');
       if (request.method === 'GET') {
-        const tx = await services.transactions.getById(id);
+        const tx = await services.transactions.getById(id, actor);
         sendJson(response, 200, tx);
         return 200;
       }
       if (request.method === 'PUT') {
         const dto = validateDto(ReplaceTransactionDto, await parseJsonBody(request));
-        const updated = await services.transactions.replace(id, dto);
+        const updated = await services.transactions.replace(id, dto, actor);
         sendJson(response, 200, updated);
         return 200;
       }
-      await services.transactions.delete(id);
+      await services.transactions.delete(id, actor);
       sendJson(response, 204, null);
       return 204;
     }
@@ -200,12 +235,12 @@ export function createRouter({ pool, services }) {
       requireMethod(request, response, ['GET', 'POST']);
       if (request.method === 'GET') {
         const query = validatePaginationQuery(url.searchParams);
-        const items = await services.budgets.list(query);
+        const items = await services.budgets.list(query, actor);
         sendJson(response, 200, items);
         return 200;
       }
       const dto = validateDto(CreateBudgetDto, await parseJsonBody(request));
-      const created = await services.budgets.create(dto);
+      const created = await services.budgets.create(dto, actor);
       sendJson(response, 201, created);
       return 201;
     }
@@ -215,17 +250,17 @@ export function createRouter({ pool, services }) {
       requireMethod(request, response, ['GET', 'PUT', 'DELETE']);
       const id = validateIdParam(decodeURIComponent(budgetMatch[1]), 'id');
       if (request.method === 'GET') {
-        const budget = await services.budgets.getById(id);
+        const budget = await services.budgets.getById(id, actor);
         sendJson(response, 200, budget);
         return 200;
       }
       if (request.method === 'PUT') {
         const dto = validateDto(ReplaceBudgetDto, await parseJsonBody(request));
-        const updated = await services.budgets.replace(id, dto);
+        const updated = await services.budgets.replace(id, dto, actor);
         sendJson(response, 200, updated);
         return 200;
       }
-      await services.budgets.delete(id);
+      await services.budgets.delete(id, actor);
       sendJson(response, 204, null);
       return 204;
     }

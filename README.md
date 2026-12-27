@@ -1,59 +1,50 @@
-# Лабораторная работа №8
+# Лабораторная работа №9
 
-**Тема:** Валидация входных данных и централизованная обработка ошибок  
-**Проект:** Личный финансовый трекер (`Node.js` + `zod` + `PostgreSQL 16`)
+**Тема:** Аутентификация и авторизация пользователей (JWT и ролевая модель доступа)  
+**Проект:** Личный финансовый трекер (`Node.js` + `bcryptjs` + `jsonwebtoken` + `PostgreSQL 16`)
 
-Папка самодостаточна: построена поверх доменного и репозиторного слоя из ЛР №6 (папки `лб 5/` и `Л:р № 6/` не изменялись).
+Папка самодостаточна: построена поверх ЛР №8 (папки `лб 5/`, `Л:р № 6/` и `Л:р № 8/` не изменялись).
 
-## ЛР 8: Валидация, формат ошибок и тесты
+## ЛР 9: аутентификация и авторизация JWT
 
-1. **Декларативные DTO-схемы (`src/http/validation.js`, библиотека `zod`)**:
-   - Для всех запросов `POST` и `PUT` описаны строгие DTO (`.strict()` запрещает неизвестные поля — защита от массового присваивания, например `"role":"admin"`).
-   - Проверка связи двух полей в `CreateBudgetDto` / `ReplaceBudgetDto`: `periodEnd` не может быть раньше `periodStart`.
-   - Проверка query-параметров (`limit` от `1` до `100`, `offset >= 0`) и path-параметра `id` (положительное целое).
-   - Различение отсутствующего поля (`is required`) и явного `0` (например, `PUT /api/v1/accounts/:id` с `initialBalance: 0`).
-2. **Бизнес-правила в сервисах (`src/service/`)**:
-   - Проверка, что `occurredAt` не в будущем, категория не архивирована и её тип (`INCOME`/`EXPENSE`) совпадает с типом операции (`ErrInvalidInput` -> `400 INVALID_INPUT`).
-3. **Централизованный обработчик ошибок и `X-Request-ID` (`src/http/error_handler.js`, `src/http/request_id.js`)**:
-   - Middleware `assignRequestId` присваивает каждому запросу UUID, возвращает его в заголовке `X-Request-ID` и передаёт в структурированный журнал.
-   - Единый формат ответа об ошибке:
+1. **Конфигурация (`src/config.js`, `.env.example`, `docker-compose.yml`)**:
+   - `JWT_SECRET` (секрет подписи токена) и `JWT_TTL` (время жизни в секундах, по умолчанию `3600`) загружаются из переменных окружения; секрет не хранится в исходном коде.
+2. **Регистрация и вход (`src/service/auth_service.js`, `src/auth/jwt_provider.js`)**:
+   - `POST /api/v1/auth/register` — хэширует пароль через `bcryptjs` (соль генерируется автоматически), проверяет уникальность `email` (`409 CONFLICT`), присваивает роль `USER` и возвращает пользователя (`201`) без `password` и `passwordHash`.
+   - `POST /api/v1/auth/login` — проверяет пару `email + password`, при ошибке возвращает единое `401 UNAUTHORIZED` (`invalid email or password`), при успехе выдаёт подписанный HS256 JWT с `sub` (`userId`) и `role`.
+3. **Защита маршрутов, RBAC и Ownership**:
+   - Публичны **только** `/health`, `/api/v1/health`, `/api/v1/auth/register`, `/api/v1/auth/login`.
+   - **RBAC (роли):** `POST /api/v1/admin/categories`, `GET /api/v1/users`, `DELETE /api/v1/users/:id` доступны только роли `ADMIN` (роль `USER` получает `403 FORBIDDEN`).
+   - **Ownership (владение):** в `accounts`, `categories`, `transactions`, `budgets` обычный пользователь (`USER`) видит и изменяет только свои ресурсы (попытка обратиться к чужому счёту/операции/бюджету даёт `403 FORBIDDEN`; для `ADMIN` доступ разрешён).
 
-```json
-{
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "request validation failed",
-    "details": [{ "field": "initialBalance", "issue": "must be greater than or equal to 0.00" }],
-    "requestId": "946e6624-40bc-4e56-abe0-5ddc60f16423",
-    "timestamp": "2026-12-03T09:00:00.000Z"
-  }
-}
-```
+| Роут | Доступ | Роль / Проверка |
+|---|---|---|
+| `GET /api/v1/health` | Публичный | — |
+| `POST /api/v1/auth/register`, `POST /api/v1/auth/login` | Публичный | — |
+| `POST /api/v1/admin/categories`, `GET/DELETE /api/v1/users` | JWT | Только `ADMIN` (`403` для `USER`) |
+| `/api/v1/accounts`, `/categories`, `/transactions`, `/budgets` | JWT | `USER` только своё (Ownership), `ADMIN` — всё |
 
-   - При `500 INTERNAL_ERROR` клиент получает только `"internal server error"` и `requestId`, а исходная ошибка и стек записываются в лог сервера.
-4. **OpenAPI (`openapi.yaml`)**: добавлены схемы `Error`, `ErrorBody`, `FieldIssue`, заголовок `X-Request-ID` и ответы `400`, `404`, `409`, `500`.
-
-## Команды запуска и тестов
-
-Быстрые HTTP-тесты (без БД, с заглушками сервисов):
+### Пример авторизованного запроса
 
 ```bash
-npm run check
-npm test
+TOKEN=$(curl -s -X POST http://127.0.0.1:8080/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"user@example.com","password":"StrongPassword123"}' | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>console.log(JSON.parse(d).accessToken))")
+
+curl -i http://127.0.0.1:8080/api/v1/accounts -H "Authorization: Bearer $TOKEN"
 ```
 
-Полная проверка с Docker Compose и приёмочными сценариями **П1–П9** (включая остановку БД для проверки `500` и поиск `requestId` в логах):
+## Запуск и тесты
 
 ```bash
-./scripts/verify_lab8.sh
+npm test                     # тесты безопасности и валидации (без БД)
+./scripts/verify_lab9.sh     # сборка Docker Compose и все проверки П1–П9
 ```
 
-Либо двойной щелчок по `запустить лб 8.command` в Finder.
-
-> Если до этого была запущена ЛР №5 или ЛР №6, остановите её без `-v` (`docker compose down` в её папке), чтобы освободить порты `8080` и `55432`.
+Или двойным щелчком по `запустить лб 9.command` в Finder.
 
 ## Документы
 
-- `CONTROL_QUESTIONS.md` — короткие ответы на 8 контрольных вопросов.
-- `lab8_report_and_questions.pdf` (и копия `output/pdf/lab8_report_and_questions.pdf`) — памятка для защиты в формате ЛР №5 и №6.
-- `output/lab8-verification.log` — полный протокол проверки П1–П9.
+- `lab9_report_and_questions.pdf` (и `output/pdf/lab9_report_and_questions.pdf`) — памятка для защиты с ответами на контрольные вопросы через простые примеры.
+- `CONTROL_QUESTIONS.md` — ответы на контрольные вопросы.
+- `output/lab9-verification.log` — протокол проверок П1–П9.

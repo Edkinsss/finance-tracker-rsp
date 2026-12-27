@@ -100,6 +100,29 @@ export class PostgresTransactionRepository extends TransactionRepository {
     }
   }
 
+  async listByUser(userId, options = {}) {
+    const { limit, offset } = normalizePagination(options);
+    const sortKey = typeof options.sortBy === 'string' ? options.sortBy : 'occurred_at';
+    const sortColumn = Object.hasOwn(ALLOWED_SORT_COLUMNS, sortKey)
+      ? ALLOWED_SORT_COLUMNS[sortKey]
+      : ALLOWED_SORT_COLUMNS.occurred_at;
+
+    const sql = `
+      SELECT t.transaction_id, t.account_id, t.category_id, t.amount, t.type, t.occurred_at, t.description, t.created_at
+      FROM financial_transactions t
+      JOIN accounts a ON a.account_id = t.account_id
+      WHERE a.user_id = $1
+      ORDER BY t.${sortColumn} DESC, t.transaction_id DESC
+      LIMIT $2 OFFSET $3
+    `;
+    try {
+      const result = await this.db.query(sql, [userId, limit, offset]);
+      return result.rows.map(mapRowToTransaction);
+    } catch (error) {
+      throw mapPgError(error);
+    }
+  }
+
   async update(tx) {
     const sql = `
       UPDATE financial_transactions

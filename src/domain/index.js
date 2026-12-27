@@ -4,6 +4,8 @@ export {
   ErrAlreadyExists,
   ErrConflict,
   ErrInvalidInput,
+  ErrUnauthorized,
+  ErrForbidden,
   wrapDomainError,
   isDomainError,
 } from './errors.js';

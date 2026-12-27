@@ -84,6 +84,23 @@ export class PostgresBudgetRepository extends BudgetRepository {
     }
   }
 
+  async listByUser(userId, options = {}) {
+    const { limit, offset } = normalizePagination(options);
+    const sql = `
+      SELECT ${BUDGET_COLUMNS}
+      FROM budgets
+      WHERE user_id = $1
+      ORDER BY period_start DESC, budget_id ASC
+      LIMIT $2 OFFSET $3
+    `;
+    try {
+      const result = await this.db.query(sql, [userId, limit, offset]);
+      return result.rows.map(mapRowToBudget);
+    } catch (error) {
+      throw mapPgError(error);
+    }
+  }
+
   async update(budget) {
     const sql = `
       UPDATE budgets

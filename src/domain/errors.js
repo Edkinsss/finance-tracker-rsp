@@ -18,6 +18,8 @@ export const ErrNotFound = new DomainError('NOT_FOUND', 'not found');
 export const ErrAlreadyExists = new DomainError('ALREADY_EXISTS', 'already exists');
 export const ErrConflict = new DomainError('CONFLICT', 'conflict');
 export const ErrInvalidInput = new DomainError('INVALID_INPUT', 'invalid input');
+export const ErrUnauthorized = new DomainError('UNAUTHORIZED', 'unauthorized');
+export const ErrForbidden = new DomainError('FORBIDDEN', 'forbidden');
 
 /**
  * Оборачивает эталонную доменную ошибку с деталями, сохраняя код для проверки через isDomainError.

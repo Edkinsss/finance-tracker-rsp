@@ -1,11 +1,6 @@
-import { randomBytes, scryptSync } from 'node:crypto';
+import bcrypt from 'bcryptjs';
 import { User } from '../domain/user.js';
-
-function hashPassword(password) {
-  const salt = randomBytes(16).toString('hex');
-  const derived = scryptSync(password, salt, 32).toString('hex');
-  return `scrypt$${salt}$${derived}`;
-}
+import { assertOwnerOrAdmin } from './ownership.js';
 
 /**
  * Сервис управления пользователями.
@@ -19,17 +14,19 @@ export class UserService {
   }
 
   async create({ email, password, displayName }) {
+    const passwordHash = await bcrypt.hash(password, 10);
     return this.usersRepo.create(
       new User({
         email,
-        passwordHash: hashPassword(password),
+        passwordHash,
         displayName,
         role: 'USER',
       }),
     );
   }
 
-  async getById(id) {
+  async getById(id, actor) {
+    assertOwnerOrAdmin(id, actor, 'user');
     return this.usersRepo.getById(id);
   }
 

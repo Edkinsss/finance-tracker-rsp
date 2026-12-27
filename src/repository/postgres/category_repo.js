@@ -81,6 +81,23 @@ export class PostgresCategoryRepository extends CategoryRepository {
     }
   }
 
+  async listVisibleForUser(userId, options = {}) {
+    const { limit, offset } = normalizePagination(options);
+    const sql = `
+      SELECT ${CATEGORY_COLUMNS}
+      FROM categories
+      WHERE user_id IS NULL OR user_id = $1
+      ORDER BY name ASC, category_id ASC
+      LIMIT $2 OFFSET $3
+    `;
+    try {
+      const result = await this.db.query(sql, [userId, limit, offset]);
+      return result.rows.map(mapRowToCategory);
+    } catch (error) {
+      throw mapPgError(error);
+    }
+  }
+
   async update(category) {
     const sql = `
       UPDATE categories

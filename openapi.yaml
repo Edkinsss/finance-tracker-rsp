@@ -218,6 +218,33 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /admin/categories:
+    post:
+      tags: [Categories]
+      summary: Создать системную категорию (только ADMIN)
+      operationId: createSystemCategory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCategoryRequest'
+      responses:
+        '201':
+          description: Системная категория создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
   /categories:
     get:
       tags: [Categories]
@@ -656,7 +683,7 @@ components:
       example: EXPENSE
     RegisterRequest:
       type: object
-      required: [email, password, displayName]
+      required: [email, password]
       properties:
         email:
           type: string
@@ -666,6 +693,7 @@ components:
           type: string
           format: password
           minLength: 8
+          maxLength: 72
           example: StrongPassword123
         displayName:
           type: string

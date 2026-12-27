@@ -64,17 +64,32 @@ const txTypeField = z.enum(['INCOME', 'EXPENSE'], {
 
 // === Декларативные DTO-схемы (.strict() запрещает неизвестные поля — защита от mass assignment) ===
 
+export const RegisterDto = z
+  .object({
+    email: z.string().trim().email('must be a valid email').max(255, 'must be at most 255 characters'),
+    password: z.string().min(8, 'must be at least 8 characters').max(72, 'must be at most 72 characters'),
+    displayName: trimmedNameField.optional(),
+  })
+  .strict();
+
+export const LoginDto = z
+  .object({
+    email: z.string().trim().email('must be a valid email').max(255, 'must be at most 255 characters'),
+    password: z.string().min(1, 'is required').max(72, 'must be at most 72 characters'),
+  })
+  .strict();
+
 export const CreateUserDto = z
   .object({
     email: z.string().trim().email('must be a valid email').max(255, 'must be at most 255 characters'),
-    password: z.string().min(8, 'must be at least 8 characters').max(100, 'must be at most 100 characters'),
+    password: z.string().min(8, 'must be at least 8 characters').max(72, 'must be at most 72 characters'),
     displayName: trimmedNameField,
   })
   .strict();
 
 export const CreateAccountDto = z
   .object({
-    userId: positiveIdField,
+    userId: positiveIdField.optional(),
     name: trimmedNameField,
     currency: currencyField,
     initialBalance: nonNegativeMoneyField.optional().default(0),
@@ -91,7 +106,14 @@ export const ReplaceAccountDto = z
 
 export const CreateCategoryDto = z
   .object({
-    userId: positiveIdField.nullable().optional().default(null),
+    userId: positiveIdField.nullable().optional(),
+    name: trimmedNameField,
+    type: txTypeField,
+  })
+  .strict();
+
+export const CreateSystemCategoryDto = z
+  .object({
     name: trimmedNameField,
     type: txTypeField,
   })
@@ -138,7 +160,7 @@ function addBudgetPeriodCheck(data, ctx) {
 
 export const CreateBudgetDto = z
   .object({
-    userId: positiveIdField,
+    userId: positiveIdField.optional(),
     categoryId: positiveIdField.nullable().optional().default(null),
     limitAmount: positiveMoneyField,
     periodStart: isoDateField,

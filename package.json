@@ -1,5 +1,5 @@
 {
-  "name": "finance-tracker-lab8",
+  "name": "finance-tracker-lab9",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -9,10 +9,12 @@
   "scripts": {
     "start": "node src/server.js",
     "check": "find src -name '*.js' -print0 | xargs -0 -n1 node --check",
-    "test": "node --test tests/http_errors.test.js",
+    "test": "node --test tests/security.test.js tests/http_errors.test.js",
     "test:all": "node --test"
   },
   "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "jsonwebtoken": "^9.0.2",
     "pg": "^8.16.3",
     "zod": "^3.24.2"
   }

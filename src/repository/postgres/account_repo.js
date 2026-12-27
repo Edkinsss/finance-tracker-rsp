@@ -83,6 +83,23 @@ export class PostgresAccountRepository extends AccountRepository {
     }
   }
 
+  async listByUser(userId, options = {}) {
+    const { limit, offset } = normalizePagination(options);
+    const sql = `
+      SELECT ${ACCOUNT_COLUMNS}
+      FROM accounts
+      WHERE user_id = $1
+      ORDER BY created_at DESC, account_id ASC
+      LIMIT $2 OFFSET $3
+    `;
+    try {
+      const result = await this.db.query(sql, [userId, limit, offset]);
+      return result.rows.map(mapRowToAccount);
+    } catch (error) {
+      throw mapPgError(error);
+    }
+  }
+
   async update(account) {
     const sql = `
       UPDATE accounts

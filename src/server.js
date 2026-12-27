@@ -1,4 +1,5 @@
 import { createApp } from './app.js';
+import { JwtProvider } from './auth/jwt_provider.js';
 import { loadConfig } from './config.js';
 import { connectWithRetry, createPool } from './database.js';
 import { createPostgresRepositories } from './repository/postgres/index.js';
@@ -13,11 +14,15 @@ try {
   pool = createPool(config);
   await connectWithRetry(pool);
 
+  const jwtProvider = new JwtProvider({
+    secret: config.jwtSecret,
+    ttlSeconds: config.jwtTtlSeconds,
+  });
   const repositories = createPostgresRepositories(pool);
-  const services = createServices(pool, repositories);
-  console.log('[HTTP] Validation and centralized error handler initialized');
+  const services = createServices(pool, repositories, jwtProvider);
+  console.log('[AUTH] JWT provider, RBAC, and ownership checks initialized');
 
-  server = createApp(config, pool, { repositories, services });
+  server = createApp(config, pool, { repositories, services, jwtProvider });
   server.listen(config.httpPort, config.host, () => {
     console.log(`[HTTP] Server starting on port ${config.httpPort}...`);
   });

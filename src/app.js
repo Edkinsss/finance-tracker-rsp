@@ -4,29 +4,28 @@ import { handleError } from './http/error_handler.js';
 import { assignRequestId } from './http/request_id.js';
 
 /**
- * Создаёт HTTP-сервер с промежуточным ПО X-Request-ID, маршрутизацией
- * и централизованным обработчиком ошибок.
- *
- * @param {object} config
- * @param {{ query: Function }} pool
- * @param {{ repositories?: unknown, services: ReturnType<import('./service/index.js').createServices> }} deps
- * @param {{ info?: Function, log?: Function, error: Function }} [logger]
+ * Создаёт HTTP-сервер с X-Request-ID, JWT-аутентификацией и централизованным обработчиком ошибок.
  */
 export function createApp(config, pool, deps, logger = console) {
   const logInfo = logger.info ?? logger.log ?? console.log;
   const logError = logger.error ?? console.error;
-  const routeRequest = createRouter({ pool, services: deps.services });
+  const routeRequest = createRouter({
+    pool,
+    services: deps.services,
+    jwtProvider: deps.jwtProvider,
+  });
 
   const server = createServer(async (request, response) => {
     const requestId = assignRequestId(request, response);
     const url = new URL(request.url, 'http://localhost');
     const path = url.pathname;
+    const ctx = { requestId, path, actor: null };
     let status = 500;
 
     try {
-      status = await routeRequest(request, response, url);
+      status = await routeRequest(request, response, url, ctx);
     } catch (error) {
-      status = handleError(error, request, response, { requestId, path }, { error: logError });
+      status = handleError(error, request, response, ctx, { error: logError });
     }
 
     logInfo(
@@ -37,10 +36,16 @@ export function createApp(config, pool, deps, logger = console) {
         method: request.method,
         path,
         status,
+        userId: ctx.actor?.userId ?? null,
       }),
     );
   });
 
-  server.locals = { config, repositories: deps.repositories ?? null, services: deps.services };
+  server.locals = {
+    config,
+    repositories: deps.repositories ?? null,
+    services: deps.services,
+    jwtProvider: deps.jwtProvider,
+  };
   return server;
 }

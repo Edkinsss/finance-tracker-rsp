@@ -1,8 +1,9 @@
 import { ErrInvalidInput, wrapDomainError } from '../domain/errors.js';
 import { Transaction } from '../domain/transaction.js';
+import { assertOwnerOrAdmin } from './ownership.js';
 
 /**
- * Сервис финансовых операций. Проверяет бизнес-правила, зависящие от времени и состояния.
+ * Сервис финансовых операций с проверкой бизнес-правил и владения ресурсом.
  */
 export class TransactionService {
   /**
@@ -16,12 +17,15 @@ export class TransactionService {
     this.categoriesRepo = categoriesRepo;
   }
 
-  async #validateBusinessRules({ categoryId, type, occurredAt }) {
+  async #validateCategoryAndRules({ categoryId, type, occurredAt }, actor) {
     if (new Date(occurredAt).getTime() > Date.now()) {
       throw wrapDomainError(ErrInvalidInput, 'occurredAt cannot be in the future');
     }
 
     const category = await this.categoriesRepo.getById(categoryId);
+    if (category.userId !== null) {
+      assertOwnerOrAdmin(category.userId, actor, 'category');
+    }
     if (category.isArchived) {
       throw wrapDomainError(ErrInvalidInput, 'cannot use an archived category');
     }
@@ -30,9 +34,10 @@ export class TransactionService {
     }
   }
 
-  async create({ accountId, categoryId, amount, type, occurredAt, description = null }) {
-    await this.accountsRepo.getById(accountId);
-    await this.#validateBusinessRules({ categoryId, type, occurredAt });
+  async create({ accountId, categoryId, amount, type, occurredAt, description = null }, actor) {
+    const account = await this.accountsRepo.getById(accountId);
+    assertOwnerOrAdmin(account.userId, actor, 'account');
+    await this.#validateCategoryAndRules({ categoryId, type, occurredAt }, actor);
 
     return this.transactionsRepo.create(
       new Transaction({
@@ -46,8 +51,11 @@ export class TransactionService {
     );
   }
 
-  async replace(id, { categoryId, amount, type, occurredAt, description = null }) {
-    await this.#validateBusinessRules({ categoryId, type, occurredAt });
+  async replace(id, { categoryId, amount, type, occurredAt, description = null }, actor) {
+    const existing = await this.transactionsRepo.getById(id);
+    const account = await this.accountsRepo.getById(existing.accountId);
+    assertOwnerOrAdmin(account.userId, actor, 'transaction');
+    await this.#validateCategoryAndRules({ categoryId, type, occurredAt }, actor);
 
     return this.transactionsRepo.update(
       new Transaction({
@@ -61,15 +69,24 @@ export class TransactionService {
     );
   }
 
-  async getById(id) {
-    return this.transactionsRepo.getById(id);
+  async getById(id, actor) {
+    const tx = await this.transactionsRepo.getById(id);
+    const account = await this.accountsRepo.getById(tx.accountId);
+    assertOwnerOrAdmin(account.userId, actor, 'transaction');
+    return tx;
   }
 
-  async list(options) {
-    return this.transactionsRepo.list(options);
+  async list(options, actor) {
+    if (actor.role === 'ADMIN') {
+      return this.transactionsRepo.list(options);
+    }
+    return this.transactionsRepo.listByUser(actor.userId, options);
   }
 
-  async delete(id) {
+  async delete(id, actor) {
+    const tx = await this.transactionsRepo.getById(id);
+    const account = await this.accountsRepo.getById(tx.accountId);
+    assertOwnerOrAdmin(account.userId, actor, 'transaction');
     return this.transactionsRepo.delete(id);
   }
 }
