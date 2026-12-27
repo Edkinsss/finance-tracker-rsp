@@ -1,22 +1,93 @@
-# Личный финансовый трекер
+# Лабораторная работа №5
 
-Учебный проект по дисциплине «Разработка серверных приложений».
+**Тема:** подключение приложения к PostgreSQL, версионирование схемы миграциями и запуск PostgreSQL, мигратора и приложения через Docker Compose.
 
-## Лабораторная работа №1: Архитектура и проектирование БД
-- [ARCHITECTURE.md](ARCHITECTURE.md) — предметная область, бизнес-правила, 3NF-схема и связи.
-- `database/schema.sql` — SQL-схема пяти таблиц (`users`, `accounts`, `categories`, `financial_transactions`, `budgets`).
-- `diagrams/` — ER- и C4-диаграммы (`.mmd`, `.svg`).
-- `finance_tracker_lab.mwb` — модель MySQL Workbench.
-- [CONTROL_QUESTIONS.md](CONTROL_QUESTIONS.md) — ответы на контрольные вопросы.
+Папка самодостаточная: открой её в VS Code или Finder. Для запуска проще всего дважды нажать `запустить лб 5.command`.
 
-## Лабораторная работа №2: REST API и OpenAPI 3.0.3
-- [openapi.yaml](openapi.yaml) — полная спецификация REST API (JWT Bearer, схемы запросов/ответов и ошибок).
-- [LAB2_CONTROL_QUESTIONS.md](LAB2_CONTROL_QUESTIONS.md) — ответы на контрольные вопросы.
+## Что мы сделали
 
-## Лабораторная работа №3: Базовый HTTP-сервер Node.js
-- `src/config.js`, `src/app.js`, `src/server.js` — загрузка конфигурации из окружения, `GET /api/v1/health` и `GET /health`, graceful shutdown по `SIGTERM`/`SIGINT`.
-- `tests/health.test.js` — автотесты сервера (`npm test`).
+1. Перевели ER-модель личного финансового трекера в PostgreSQL-миграцию для пяти таблиц: `users`, `accounts`, `categories`, `financial_transactions`, `budgets`.
+2. Добавили пару версионируемых SQL-файлов: `.up.sql` создаёт схему, `.down.sql` откатывает её в обратном порядке.
+3. Настроили три сервиса в `docker-compose.yml`: `db` (PostgreSQL 16), `migrate` (golang-migrate), `app` (Node.js API из прошлой лабораторной, подключённый к БД).
+4. Настройки подключения вынесли в `.env`. Этот файл исключён из Git. В репозитории остаётся только `.env.example` без настоящего секрета.
+5. Приложение читает `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_MAX_CONNS`, создаёт ограниченный пул `pg` и повторяет попытки соединения при старте.
+6. `GET /health` проверяет PostgreSQL: при доступной БД отвечает `200` с `db: up`, при недоступной — `503` с `db: down`.
+7. Именованный том `pgdata` сохраняет данные при пересоздании контейнеров.
 
-## Лабораторная работа №4: Контейнеризация в Docker
-- `Dockerfile` (двухэтапная сборка на `node:24-alpine`, запуск под `USER node`, `HEALTHCHECK`) и `.dockerignore`.
-- `scripts/lab4.sh`, `lab4-start.command` — сборка, запуск и проверка контейнера.
+Схема БД остаётся в 3NF: счета, пользователи, категории, операции и бюджеты хранятся раздельно, связи сделаны внешними ключами. Для каждого внешнего ключа добавлен индекс.
+
+## Как открыть и запустить
+
+1. Открой папку `лб 5` в Finder.
+2. Дважды нажми `запустить лб 5.command`. При первом запуске Docker может скачать образы и это займёт несколько минут.
+3. Откроется браузер с `http://127.0.0.1:8080/health`. Нормальный ответ: `200 OK` и `{"status":"ok","db":"up",...}`.
+
+Или открой Терминал в папке `лб 5` и выполни:
+
+```bash
+docker compose up --build -d
+docker compose ps -a
+docker compose logs migrate
+curl -i http://127.0.0.1:8080/health
+```
+
+Ожидается: `db` — `healthy`; `migrate` — `Exited (0)`; `app` — `healthy`. Мигратор может написать `no change`, если версия уже применена — это штатно.
+
+## Что показывать преподавателю
+
+1. Открой `migrations/000001_init_schema.up.sql` и `.down.sql`: там схема, ограничения и обратный порядок удаления таблиц.
+2. Покажи `docker-compose.yml`: сервисы `db`, `migrate`, `app`; проверку готовности БД; условие запуска приложения после успешной миграции; том `pgdata`.
+3. Покажи `.env.example`; поясни, что настоящий `.env` локальный и не отправляется в Git.
+4. Выполни `docker compose ps -a`. Покажи состояние трёх сервисов.
+5. Покажи применение миграции и таблицы:
+
+```bash
+docker compose logs migrate
+docker compose exec db psql -U finance_app -d finance_tracker -c "\\dt"
+docker compose exec db psql -U finance_app -d finance_tracker -c "SELECT version, dirty FROM schema_migrations;"
+```
+
+Ожидается версия `1`, `dirty = f` и таблицы приложения плюс `schema_migrations`.
+
+6. Открой `http://127.0.0.1:8080/health` — ответ `200`, `db: up`.
+7. В отдельном окне выполни `docker compose stop db`, обнови страницу `/health` и покажи `503`, `db: down`. Затем запусти `docker compose start db` и дождись возвращения `200`.
+8. Покажи `output/lab5-verification.log` и PDF с ответами/ходом лабораторной.
+
+Автоматические проверки задания, включая сохранение записи, откат и повторное применение миграции, запускаются командой:
+
+```bash
+./scripts/verify_lab5.sh
+```
+
+## Важные команды
+
+```bash
+# Только остановить контейнеры; данные тома сохраняются
+docker compose down
+
+# Запустить контейнеры снова
+docker compose up -d
+
+# Логи всех сервисов
+docker compose logs --tail 50
+
+# Удалить также БД и все данные (полный сброс; осторожно)
+docker compose down -v
+```
+
+`down -v` удаляет том `pgdata` вместе с данными. Для обычной остановки проекта используй `docker compose down` без `-v`.
+
+## Структура
+
+- `migrations/` — SQL вверх и вниз;
+- `src/` — конфигурация, пул БД, HTTP API;
+- `docker-compose.yml` — описание трёх сервисов;
+- `Dockerfile` — сборка приложения;
+- `.env.example` — шаблон переменных;
+- `.env` — локальный пароль, исключён из Git;
+- `erd-lab1.svg` — ER-диаграмма из первой лабораторной;
+- `output/pdf/lab5_report_and_questions.pdf` — памятка, краткий отчёт и ответы на восемь контрольных вопросов.
+
+## Важное уточнение
+
+В ЛР5 приложение реально подключено к PostgreSQL и проверяет соединение, но REST-функции доходов, расходов и входа пока не реализованы. Это лабораторная по подключению БД, миграциям и запуску сервисов.

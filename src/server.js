@@ -1,25 +1,32 @@
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
+import { connectWithRetry, createPool } from './database.js';
+
+let pool;
+let server;
 
 try {
   const config = loadConfig();
-  const server = createApp(config);
-  server.on('error', (error) => {
-    console.error(JSON.stringify({ event: 'server_error', message: error.message }));
-    process.exitCode = 1;
+  console.log('[CONFIG] Environment variables loaded successfully');
+  pool = createPool(config);
+  await connectWithRetry(pool);
+  server = createApp(config, pool);
+  server.listen(config.httpPort, config.host, () => {
+    console.log(`[HTTP] Server starting on port ${config.httpPort}...`);
   });
-  server.listen(config.port, config.host, () => {
-    console.log(JSON.stringify({ event: 'started', ...config }));
-  });
-
-  for (const signal of ['SIGTERM', 'SIGINT']) {
-    process.once(signal, () => {
-      console.log(JSON.stringify({ event: 'shutdown', signal }));
-      server.close(() => process.exit(0));
-      setTimeout(() => process.exit(1), 8000).unref();
-    });
-  }
 } catch (error) {
-  console.error(JSON.stringify({ event: 'configuration_error', message: error.message }));
+  console.error(`[STARTUP] ${error.message}`);
+  await pool?.end();
   process.exitCode = 1;
+}
+
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.once(signal, () => {
+    console.log(`[HTTP] Graceful shutdown (${signal})`);
+    server?.close(async () => {
+      await pool?.end();
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 8000).unref();
+  });
 }

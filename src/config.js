@@ -1,13 +1,27 @@
-export function loadConfig(env = process.env) {
-  const rawPort = env.HTTP_PORT ?? '8080';
-  if (!/^\d+$/.test(rawPort) || Number(rawPort) < 1 || Number(rawPort) > 65535) {
-    throw new Error('HTTP_PORT must be an integer between 1 and 65535');
-  }
+function required(env, name) {
+  const value = env[name]?.trim();
+  if (!value) throw new Error(`required environment variable ${name} is not set`);
+  return value;
+}
 
+function positiveInteger(value, name, fallback) {
+  const raw = value ?? String(fallback);
+  if (!/^\d+$/.test(raw) || Number(raw) < 1 || !Number.isSafeInteger(Number(raw))) {
+    throw new Error(`${name} must be a positive integer`);
+  }
+  return Number(raw);
+}
+
+export function loadConfig(env = process.env) {
   return {
     host: '0.0.0.0',
-    port: Number(rawPort),
+    httpPort: positiveInteger(env.HTTP_PORT, 'HTTP_PORT', 8080),
+    dbHost: required(env, 'DB_HOST'),
+    dbPort: positiveInteger(env.DB_PORT, 'DB_PORT', 5432),
+    dbUser: required(env, 'DB_USER'),
+    dbPassword: required(env, 'DB_PASSWORD'),
+    dbName: required(env, 'DB_NAME'),
+    dbMaxConns: positiveInteger(env.DB_MAX_CONNS, 'DB_MAX_CONNS', 10),
     environment: env.NODE_ENV ?? 'development',
-    service: env.APP_NAME ?? 'finance-tracker-api',
   };
 }

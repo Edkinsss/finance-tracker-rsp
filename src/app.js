@@ -1,15 +1,13 @@
 import { createServer } from 'node:http';
 
-// Liveness probe: confirms the HTTP process works, not database readiness.
-export function createApp(config, logger = console.log) {
-  return createServer((request, response) => {
+export function createApp(config, pool, logger = console.log) {
+  return createServer(async (request, response) => {
     const path = new URL(request.url, 'http://localhost').pathname;
-    const healthPath = path === '/api/v1/health' || path === '/health';
     const timestamp = new Date().toISOString();
     let status;
     let body;
 
-    if (!healthPath) {
+    if (path !== '/health') {
       status = 404;
       body = { code: 'NOT_FOUND', message: 'Resource not found', timestamp };
     } else if (!['GET', 'HEAD'].includes(request.method)) {
@@ -17,15 +15,14 @@ export function createApp(config, logger = console.log) {
       response.setHeader('Allow', 'GET, HEAD');
       body = { code: 'METHOD_NOT_ALLOWED', message: 'Use GET or HEAD', timestamp };
     } else {
-      status = 200;
-      body = {
-        status: 'ok',
-        service: config.service,
-        version: '1.0.0',
-        environment: config.environment,
-        timestamp,
-        uptimeSeconds: Math.floor(process.uptime()),
-      };
+      try {
+        await pool.query({ text: 'SELECT 1', query_timeout: 2000 });
+        status = 200;
+        body = { status: 'ok', db: 'up', service: 'finance-tracker-api', timestamp };
+      } catch {
+        status = 503;
+        body = { status: 'unavailable', db: 'down', timestamp };
+      }
     }
 
     const json = JSON.stringify(body);
