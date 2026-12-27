@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1080" viewBox="0 0 1600 1080">
+<defs>
+  <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#4b5563"/></marker>
+  <style>
+    .title{font:700 20px Arial,sans-serif;fill:#fff}
+    .field{font:15px Arial,sans-serif;fill:#111827}
+    .tag{font-weight:700;fill:#2563eb}
+    .type{fill:#6b7280;font-size:13px}
+    .rel{font:600 14px Arial,sans-serif;fill:#374151}
+    .note{font:14px Arial,sans-serif;fill:#4b5563}
+  </style>
+</defs>
+<rect width="1600" height="1080" fill="#f8fafc"/>
+<text x="50" y="42" font-family="Arial,sans-serif" font-size="30" font-weight="700" fill="#111827">ER-диаграмма личного финансового трекера</text>
+<text x="50" y="70" class="note">MySQL 8 · первичные ключи отмечены PK, внешние ключи — FK</text>
+
+<g transform="translate(50,110)">
+<rect width="350" height="220" rx="10" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<rect width="350" height="44" rx="10" fill="#2563eb"/>
+<rect y="34" width="350" height="10" fill="#2563eb"/>
+<text x="16" y="29" class="title">USERS</text>
+<text x="16" y="70" class="field"><tspan class="tag">PK </tspan>user_id <tspan class="type">BIGINT</tspan></text>
+<text x="16" y="97" class="field"><tspan class="tag"></tspan>email <tspan class="type">VARCHAR(255)</tspan></text>
+<text x="16" y="124" class="field"><tspan class="tag"></tspan>password_hash <tspan class="type">VARCHAR(255)</tspan></text>
+<text x="16" y="151" class="field"><tspan class="tag"></tspan>display_name <tspan class="type">VARCHAR(100)</tspan></text>
+<text x="16" y="178" class="field"><tspan class="tag"></tspan>role <tspan class="type">VARCHAR(20)</tspan></text>
+<text x="16" y="205" class="field"><tspan class="tag"></tspan>created_at <tspan class="type">DATETIME</tspan></text>
+</g>
+<g transform="translate(610,110)">
+<rect width="350" height="220" rx="10" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<rect width="350" height="44" rx="10" fill="#0f766e"/>
+<rect y="34" width="350" height="10" fill="#0f766e"/>
+<text x="16" y="29" class="title">ACCOUNTS</text>
+<text x="16" y="70" class="field"><tspan class="tag">PK </tspan>account_id <tspan class="type">BIGINT</tspan></text>
+<text x="16" y="97" class="field"><tspan class="tag">FK </tspan>user_id <tspan class="type">BIGINT</tspan></text>
+<text x="16" y="124" class="field"><tspan class="tag"></tspan>name <tspan class="type">VARCHAR(100)</tspan></text>
+<text x="16" y="151" class="field"><tspan class="tag"></tspan>currency <tspan class="type">CHAR(3)</tspan></text>
+<text x="16" y="178" class="field"><tspan class="tag"></tspan>initial_balance <tspan class="type">DECIMAL(14,2)</tspan></text>
+<text x="16" y="205" class="field"><tspan class="tag"></tspan>created_at <tspan class="type">DATETIME</tspan></text>
+</g>
+<g transform="translate(1170,110)">
+<rect width="350" height="193" rx="10" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<rect width="350" height="44" rx="10" fill="#7c3aed"/>
+<rect y="34" width="350" height="10" fill="#7c3aed"/>
+<text x="16" y="29" class="title">CATEGORIES</text>
+<text x="16" y="70" class="field"><tspan class="tag">PK </tspan>category_id <tspan class="type">BIGINT</tspan></text>
+<text x="16" y="97" class="field"><tspan class="tag">FK </tspan>user_id <tspan class="type">BIGINT NULL</tspan></text>
+<text x="16" y="124" class="field"><tspan class="tag"></tspan>name <tspan class="type">VARCHAR(100)</tspan></text>
+<text x="16" y="151" class="field"><tspan class="tag"></tspan>type <tspan class="type">VARCHAR(10)</tspan></text>
+<text x="16" y="178" class="field"><tspan class="tag"></tspan>is_archived <tspan class="type">BOOLEAN</tspan></text>
+</g>
+<g transform="translate(470,620)">
+<rect width="470" height="247" rx="10" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<rect width="470" height="44" rx="10" fill="#c2410c"/>
+<rect y="34" width="470" height="10" fill="#c2410c"/>
+<text x="16" y="29" class="title">FINANCIAL_TRANSACTIONS</text>
+<text x="16" y="70" class="field"><tspan class="tag">PK </tspan>transaction_id <tspan class="type">BIGINT</tspan></text>
+<text x="16" y="97" class="field"><tspan class="tag">FK </tspan>account_id <tspan class="type">BIGINT</tspan></text>
+<text x="16" y="124" class="field"><tspan class="tag">FK </tspan>category_id <tspan class="type">BIGINT</tspan></text>
+<text x="16" y="151" class="field"><tspan class="tag"></tspan>amount <tspan class="type">DECIMAL(14,2)</tspan></text>
+<text x="16" y="178" class="field"><tspan class="tag"></tspan>type <tspan class="type">VARCHAR(10)</tspan></text>
+<text x="16" y="205" class="field"><tspan class="tag"></tspan>occurred_at <tspan class="type">DATETIME</tspan></text>
+<text x="16" y="232" class="field"><tspan class="tag"></tspan>description <tspan class="type">VARCHAR(500)</tspan></text>
+</g>
+<g transform="translate(1080,620)">
+<rect width="400" height="220" rx="10" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<rect width="400" height="44" rx="10" fill="#be123c"/>
+<rect y="34" width="400" height="10" fill="#be123c"/>
+<text x="16" y="29" class="title">BUDGETS</text>
+<text x="16" y="70" class="field"><tspan class="tag">PK </tspan>budget_id <tspan class="type">BIGINT</tspan></text>
+<text x="16" y="97" class="field"><tspan class="tag">FK </tspan>user_id <tspan class="type">BIGINT</tspan></text>
+<text x="16" y="124" class="field"><tspan class="tag">FK </tspan>category_id <tspan class="type">BIGINT NULL</tspan></text>
+<text x="16" y="151" class="field"><tspan class="tag"></tspan>limit_amount <tspan class="type">DECIMAL(14,2)</tspan></text>
+<text x="16" y="178" class="field"><tspan class="tag"></tspan>period_start <tspan class="type">DATE</tspan></text>
+<text x="16" y="205" class="field"><tspan class="tag"></tspan>period_end <tspan class="type">DATE</tspan></text>
+</g>
+
+<g fill="none" stroke="#4b5563" stroke-width="2" marker-end="url(#arrow)">
+  <path d="M400 200 C490 200 520 200 610 200"/>
+  <path d="M400 260 C620 360 780 460 760 620"/>
+  <path d="M1170 230 C1060 350 930 440 850 620"/>
+  <path d="M400 300 C650 470 1010 530 1080 700"/>
+  <path d="M1170 300 C1240 420 1320 520 1280 620"/>
+</g>
+<g class="rel">
+  <text x="490" y="185">1 : N</text><text x="515" y="212">владелец</text>
+  <text x="610" y="435">1 : N</text><text x="635" y="462">счета</text>
+  <text x="900" y="455">1 : N</text><text x="920" y="482">категории</text>
+  <text x="900" y="550">1 : N</text><text x="925" y="577">бюджеты</text>
+  <text x="1275" y="450">1 : N</text><text x="1295" y="477">лимиты</text>
+</g>
+<rect x="50" y="1000" width="1500" height="45" rx="8" fill="#e0f2fe"/>
+<text x="70" y="1028" class="note">Все операции связаны со счётом и категорией; пользователь получает операции через принадлежащие ему счета.</text>
+</svg>

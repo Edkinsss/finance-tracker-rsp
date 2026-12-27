@@ -1,0 +1,11 @@
+flowchart LR
+    user([Пользователь])
+    client[Web Client\nбраузерное приложение]
+    api[Backend API\nаутентификация, операции, бюджеты, отчёты]
+    db[(MySQL\nпользователи и финансовые данные)]
+    cache[(Redis\nкэш статистики, опционально)]
+
+    user -->|HTTPS| client
+    client -->|REST/JSON over HTTPS| api
+    api -->|SQL| db
+    api -.->|кэширование| cache
