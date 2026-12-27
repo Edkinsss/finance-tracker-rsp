@@ -9,10 +9,14 @@ let server;
 
 try {
   const config = loadConfig();
+  console.log('[CONFIG] Environment variables loaded successfully');
   pool = createPool(config);
   await connectWithRetry(pool);
+
   const repositories = createPostgresRepositories(pool);
   const services = createServices(pool, repositories);
+  console.log('[HTTP] Validation and centralized error handler initialized');
+
   server = createApp(config, pool, { repositories, services });
   server.listen(config.httpPort, config.host, () => {
     console.log(`[HTTP] Server starting on port ${config.httpPort}...`);
@@ -25,6 +29,7 @@ try {
 
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.once(signal, () => {
+    console.log(`[HTTP] Graceful shutdown (${signal})`);
     server?.close(async () => {
       await pool?.end();
       process.exit(0);

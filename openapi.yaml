@@ -66,11 +66,9 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
-          description: Email уже зарегистрирован
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 
   /auth/login:
     post:
@@ -138,7 +136,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 
   /accounts/{accountId}:
     parameters:
@@ -564,37 +564,68 @@ components:
         maximum: 100
         default: 20
 
+  headers:
+    RequestId:
+      description: Уникальный идентификатор запроса (совпадает с error.requestId и записью в журнале)
+      schema:
+        type: string
+        format: uuid
+
   responses:
     BadRequest:
-      description: Ошибка валидации входных данных
+      description: Ошибка валидации входных данных, неверный JSON или нарушение бизнес-правила
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ErrorResponse'
+            $ref: '#/components/schemas/Error'
     Unauthorized:
       description: Отсутствует или недействителен токен
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ErrorResponse'
+            $ref: '#/components/schemas/Error'
     Forbidden:
       description: Недостаточно прав
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ErrorResponse'
+            $ref: '#/components/schemas/Error'
     NotFound:
       description: Ресурс не найден
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ErrorResponse'
+            $ref: '#/components/schemas/Error'
     Conflict:
-      description: Конфликт состояния ресурса
+      description: Конфликт состояния ресурса (дубликат, внешний ключ или пересечение периода)
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ErrorResponse'
+            $ref: '#/components/schemas/Error'
+    InternalServerError:
+      description: Внутренняя ошибка сервера (без раскрытия деталей реализации)
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
 
   schemas:
     HealthResponse:
@@ -980,16 +1011,50 @@ components:
         amount:
           type: number
           format: double
-    ErrorResponse:
+    Error:
       type: object
-      required: [code, message, timestamp]
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorBody'
+    ErrorBody:
+      type: object
+      required: [code, message, requestId, timestamp]
       properties:
         code:
           type: string
-          example: INVALID_INPUT
+          enum:
+            - VALIDATION_ERROR
+            - MALFORMED_JSON
+            - INVALID_INPUT
+            - NOT_FOUND
+            - CONFLICT
+            - INTERNAL_ERROR
+            - METHOD_NOT_ALLOWED
+            - UNSUPPORTED_MEDIA_TYPE
+          example: VALIDATION_ERROR
         message:
           type: string
-          example: Поле amount должно быть больше нуля
+          example: request validation failed
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldIssue'
+        requestId:
+          type: string
+          format: uuid
+          example: 946e6624-40bc-4e56-abe0-5ddc60f16423
         timestamp:
           type: string
           format: date-time
+          example: '2026-12-03T09:00:00.000Z'
+    FieldIssue:
+      type: object
+      required: [field, issue]
+      properties:
+        field:
+          type: string
+          example: initialBalance
+        issue:
+          type: string
+          example: must be greater than or equal to 0.00
