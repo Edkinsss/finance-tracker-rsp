@@ -33,13 +33,19 @@ paths:
   /health:
     get:
       tags: [System]
-      summary: Проверить работоспособность сервера
-      description: Liveness-проверка процесса; не проверяет подключение к MySQL.
+      summary: Проверить работоспособность сервера и PostgreSQL
+      description: Выполняет запрос SELECT 1 к PostgreSQL и возвращает 200 (UP) или 503 (DOWN).
       operationId: getHealth
       security: []
       responses:
         '200':
-          description: HTTP-сервер работает
+          description: Сервер и PostgreSQL работают
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: База данных недоступна
           content:
             application/json:
               schema:
@@ -657,26 +663,22 @@ components:
   schemas:
     HealthResponse:
       type: object
-      required: [status, service, version, environment, timestamp, uptimeSeconds]
+      required: [status, db, timestamp]
       properties:
         status:
           type: string
-          enum: [ok]
+          enum: [UP, DOWN]
+          example: UP
+        db:
+          type: string
+          enum: [UP, DOWN]
+          example: UP
         service:
           type: string
           example: finance-tracker-api
-        version:
-          type: string
-          example: 1.0.0
-        environment:
-          type: string
-          example: production
         timestamp:
           type: string
           format: date-time
-        uptimeSeconds:
-          type: integer
-          minimum: 0
     TransactionType:
       type: string
       enum: [INCOME, EXPENSE]

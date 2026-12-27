@@ -1,10 +1,11 @@
 import { createServer } from 'node:http';
+import { writeAccessLog } from './http/access_log.js';
 import { createRouter } from './http/controllers.js';
 import { handleError } from './http/error_handler.js';
 import { assignRequestId } from './http/request_id.js';
 
 /**
- * Создаёт HTTP-сервер с X-Request-ID, JWT-аутентификацией и централизованным обработчиком ошибок.
+ * Создаёт HTTP-сервер с X-Request-ID, Access Logging, JWT-аутентификацией и обработкой ошибок.
  */
 export function createApp(config, pool, deps, logger = console) {
   const logInfo = logger.info ?? logger.log ?? console.log;
@@ -16,6 +17,7 @@ export function createApp(config, pool, deps, logger = console) {
   });
 
   const server = createServer(async (request, response) => {
+    const startNs = process.hrtime.bigint();
     const requestId = assignRequestId(request, response);
     const url = new URL(request.url, 'http://localhost');
     const path = url.pathname;
@@ -28,17 +30,14 @@ export function createApp(config, pool, deps, logger = console) {
       status = handleError(error, request, response, ctx, { error: logError });
     }
 
-    logInfo(
-      JSON.stringify({
-        level: status >= 500 ? 'error' : 'info',
-        event: 'http_request',
-        requestId,
-        method: request.method,
-        path,
-        status,
-        userId: ctx.actor?.userId ?? null,
-      }),
-    );
+    writeAccessLog(logInfo, {
+      requestId,
+      method: request.method,
+      path,
+      status,
+      startNs,
+      userId: ctx.actor?.userId ?? null,
+    });
   });
 
   server.locals = {

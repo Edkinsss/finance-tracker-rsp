@@ -1,4 +1,4 @@
-name: finance-tracker-lab9
+name: finance-tracker-lab10
 
 services:
   db:
@@ -50,6 +50,18 @@ services:
       DB_MAX_CONNS: ${DB_MAX_CONNS:-10}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       JWT_TTL: ${JWT_TTL:-3600}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8080/api/v1/health', {signal: AbortSignal.timeout(3000)}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+      start_period: 10s
     depends_on:
       db:
         condition: service_healthy

@@ -37,7 +37,7 @@ export function createRouter({ pool, services, jwtProvider }) {
   return async function routeRequest(request, response, url, ctx) {
     const path = url.pathname;
 
-    // === Публичный health-check ===
+    // === Диагностический Health Check (проверка SELECT 1 к PostgreSQL) ===
     if (path === '/health' || path === '/api/v1/health') {
       requireMethod(request, response, ['GET', 'HEAD']);
       const timestamp = new Date().toISOString();
@@ -46,7 +46,7 @@ export function createRouter({ pool, services, jwtProvider }) {
         sendJson(
           response,
           200,
-          { status: 'ok', db: 'up', service: 'finance-tracker-api', timestamp },
+          { status: 'UP', db: 'UP', service: 'finance-tracker-api', timestamp },
           request.method,
         );
         return 200;
@@ -54,7 +54,7 @@ export function createRouter({ pool, services, jwtProvider }) {
         sendJson(
           response,
           503,
-          { status: 'unavailable', db: 'down', timestamp },
+          { status: 'DOWN', db: 'DOWN', timestamp },
           request.method,
         );
         return 503;
