@@ -16,3 +16,7 @@
 ## Лабораторная работа №3: Базовый HTTP-сервер Node.js
 - `src/config.js`, `src/app.js`, `src/server.js` — загрузка конфигурации из окружения, `GET /api/v1/health` и `GET /health`, graceful shutdown по `SIGTERM`/`SIGINT`.
 - `tests/health.test.js` — автотесты сервера (`npm test`).
+
+## Лабораторная работа №4: Контейнеризация в Docker
+- `Dockerfile` (двухэтапная сборка на `node:24-alpine`, запуск под `USER node`, `HEALTHCHECK`) и `.dockerignore`.
+- `scripts/lab4.sh`, `lab4-start.command` — сборка, запуск и проверка контейнера.
