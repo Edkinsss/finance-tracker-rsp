@@ -12,3 +12,7 @@
 ## Лабораторная работа №2: REST API и OpenAPI 3.0.3
 - [openapi.yaml](openapi.yaml) — полная спецификация REST API (JWT Bearer, схемы запросов/ответов и ошибок).
 - [LAB2_CONTROL_QUESTIONS.md](LAB2_CONTROL_QUESTIONS.md) — ответы на контрольные вопросы.
+
+## Лабораторная работа №3: Базовый HTTP-сервер Node.js
+- `src/config.js`, `src/app.js`, `src/server.js` — загрузка конфигурации из окружения, `GET /api/v1/health` и `GET /health`, graceful shutdown по `SIGTERM`/`SIGINT`.
+- `tests/health.test.js` — автотесты сервера (`npm test`).
